@@ -1,5 +1,6 @@
 const MODEL = "gemini-3.5-flash-lite"
 const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`
+const TIMEOUT_MS = 30_000
 
 // Sends a prompt to Gemini and returns the text of its answer.
 // Pass { json: true } to ask Gemini to answer in JSON.
@@ -22,11 +23,16 @@ export async function askGemini(prompt, { json = false } = {}) {
             "Content-Type": "application/json",
             "x-goog-api-key": apiKey
         },
-        body: JSON.stringify(body)
-    })
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT_MS)
+    }).catch(explainTimeout)
 
     // If the error body is not JSON, fall back to an empty object.
-    const data = await response.json().catch(() => ({}))
+    // A timeout can also happen here, while the body is still arriving.
+    const data = await response.json().catch((error) => {
+        if (error.name === "TimeoutError") explainTimeout(error)
+        return {}
+    })
     if (!response.ok) {
         throw new Error(data.error?.message || `Gemini API request failed (status ${response.status})`)
     }
@@ -47,4 +53,14 @@ export async function askGemini(prompt, { json = false } = {}) {
     }
 
     return text
+}
+
+// Gives timeouts a readable message and rethrows every error.
+// The name stays "TimeoutError" so that server.js can recognise it.
+function explainTimeout(error) {
+    if (error.name !== "TimeoutError") throw error
+
+    const timeout = new Error(`Gemini did not respond within ${TIMEOUT_MS / 1000} seconds`)
+    timeout.name = "TimeoutError"
+    throw timeout
 }
