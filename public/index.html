@@ -78,6 +78,9 @@
     #counter { font-size: .875rem; color: var(--muted); }
     #counter.over { color: var(--error); font-weight: 600; }
 
+    .notice { margin-top: 10px; font-size: .875rem; color: var(--muted); }
+    .notice p { margin: 0; }
+
     .samples { display: flex; flex-wrap: wrap; gap: 8px; }
     .actions { margin-top: 14px; }
 
@@ -157,8 +160,12 @@
 
     <form id="form" class="card">
         <label for="request">Your request</label>
-        <textarea id="request" dir="auto" aria-describedby="counter"></textarea>
+        <textarea id="request" dir="auto" aria-describedby="counter notice"></textarea>
         <div id="counter">0 / 2000</div>
+        <div id="notice" class="notice">
+            <p lang="ar" dir="rtl">يتم حفظ الطلبات والنتائج، فلا تُدخل معلومات سرية.</p>
+            <p>Requests and results are saved. Do not enter confidential information.</p>
+        </div>
         <div class="row actions">
             <div class="samples">
                 <button type="button" data-sample="ar" lang="ar" dir="rtl">مثال بالعربية</button>

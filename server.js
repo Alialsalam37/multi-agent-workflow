@@ -2,8 +2,11 @@ import "dotenv/config"
 import path from "node:path"
 import express from "express"
 import { runWorkflow } from "./orchestrator.js"
+import { createRunsTable, saveRun, getRecentRuns } from "./db.js"
 
 const PORT = process.env.PORT || 3000
+// Render needs 0.0.0.0. Elsewhere, only this computer can connect, because /history has no login.
+const HOST = process.env.RENDER ? "0.0.0.0" : "127.0.0.1"
 const MAX_REQUEST_LENGTH = 2000
 const RATE_LIMIT_MAX = 10
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000
@@ -19,8 +22,30 @@ app.get("/health", (req, res) => {
 
 // Invalid input is rejected first, so it does not use up the rate limit.
 app.post("/run", validateRequest, limitRate, async (req, res) => {
-    res.json(await runWorkflow(req.body.request))
+    const { request } = req.body
+    const result = await runWorkflow(request)
+
+    // Answer first, so a slow or failed save never affects the user.
+    res.json(result)
+
+    try {
+        await saveRun(request, result)
+    } catch (error) {
+        logDatabaseError("Saving the run", error)
+    }
 })
+
+// Local only. The live site has no login, so there anyone could read other users' requests.
+if (!process.env.RENDER) {
+    app.get("/history", async (req, res) => {
+        try {
+            res.json(await getRecentRuns())
+        } catch (error) {
+            logDatabaseError("Reading the history", error)
+            res.status(503).json({ error: "The run history is not available right now." })
+        }
+    })
+}
 
 app.use((req, res) => {
     res.status(404).json({ error: "Not found." })
@@ -36,10 +61,22 @@ app.use((error, req, res, next) => {
     res.status(status).json({ error: message })
 })
 
-app.listen(PORT, (error) => {
+// The app still works without the database, so a failure here does not stop the server.
+try {
+    await createRunsTable()
+} catch (error) {
+    logDatabaseError("Creating the runs table", error)
+}
+
+app.listen(PORT, HOST, (error) => {
     if (error) throw error
     console.log(`Server running on http://localhost:${PORT}`)
 })
+
+// Some connection errors have an empty message and only a code, such as ECONNREFUSED.
+function logDatabaseError(action, error) {
+    console.error(`${action} failed:`, error.message || error.code)
+}
 
 function validateRequest(req, res, next) {
     const request = req.body?.request
